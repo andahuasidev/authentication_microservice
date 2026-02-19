@@ -1,0 +1,83 @@
+// Prisma schema for the JWT Authentication Microservice
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users ────────────────────────────────────────────────────────────────────
+model User {
+  id             String   @id @default(uuid())
+  email          String   @unique
+  passwordHash   String
+  name           String?
+  role           Role     @default(USER)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  refreshTokens  RefreshToken[]
+  auditLogs      AuditLog[]
+
+  @@map("users")
+}
+
+// ─── Client Applications ──────────────────────────────────────────────────────
+// A Client App represents a service or SPA that authenticates via client_id/secret
+model ClientApp {
+  id             String   @id @default(uuid())
+  name           String
+  clientId       String   @unique @default(uuid())
+  clientSecret   String   // stored hashed
+  scopes         String[] // e.g. ["read:users", "write:data"]
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  refreshTokens  RefreshToken[]
+  auditLogs      AuditLog[]
+
+  @@map("client_apps")
+}
+
+// ─── Refresh Tokens ───────────────────────────────────────────────────────────
+model RefreshToken {
+  id         String    @id @default(uuid())
+  token      String    @unique // stored hashed; raw sent to client
+  userId     String?
+  appId      String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user       User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  app        ClientApp? @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+// ─── Audit Log ────────────────────────────────────────────────────────────────
+model AuditLog {
+  id        String   @id @default(uuid())
+  event     String   // e.g. "user.login", "app.token_issued", "user.logout"
+  userId    String?
+  appId     String?
+  ipAddress String?
+  userAgent String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user      User?      @relation(fields: [userId], references: [id])
+  app       ClientApp? @relation(fields: [appId], references: [id])
+
+  @@map("audit_logs")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
